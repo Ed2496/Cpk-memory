@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Content Engineering · Ca/Cpk 記憶管制圖解</title>
+    <style>
+        /* ===== 全域重置 & 變數 ===== */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-primary: #0b0e17;
+            --bg-secondary: #131a26;
+            --bg-card: #1a2436;
+            --border-glow: #2a3a55;
+            --text-primary: #e8edf5;
+            --text-secondary: #a0b4cc;
+            --accent-gold: #f0b34b;
+            --accent-cyan: #4dd0e1;
+            --accent-purple: #b39ddb;
+            --font-mono: 'SF Mono', 'Fira Code', monospace;
+            --font-sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.6;
+            padding: 2rem 1.5rem 4rem;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        /* ===== 捲軸美化 ===== */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-primary);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--accent-gold);
+            border-radius: 8px;
+        }
+
+        /* ===== 標題與導航 ===== */
+        .site-header {
+            text-align: center;
+            padding: 2rem 0 3rem;
+            border-bottom: 1px solid var(--border-glow);
+            margin-bottom: 3rem;
+        }
+
+        .site-header h1 {
+            font-size: 2.8rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            background: linear-gradient(135deg, var(--accent-gold), var(--accent-cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .site-header .sub {
+            font-size: 1.1rem;
+            color: var(--text-secondary);
+            margin-top: 0.5rem;
+            font-family: var(--font-mono);
+            letter-spacing: 1px;
+        }
+
+        .site-header .sub span {
+            color: var(--accent-gold);
+            -webkit-text-fill-color: var(--accent-gold);
+        }
+
+        .nav-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 0.8rem 1.5rem;
+            margin-top: 1.8rem;
+        }
+
+        .nav-tabs a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: 500;
+            padding: 0.4rem 0.8rem;
+            border-radius: 20px;
+            border: 1px solid transparent;
+            transition: 0.3s;
+        }
+
+        .nav-tabs a:hover {
+            color: var(--text-primary);
+            border-color: var(--accent-gold);
+            background: rgba(240, 179, 75, 0.08);
+        }
+
+        /* ===== 通用卡片 ===== */
+        .section {
+            margin-bottom: 5rem;
+            scroll-margin-top: 2rem;
+        }
+
+        .section-title {
+            font-size: 2rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+        }
+
+        .section-title .badge {
+            font-size: 0.8rem;
+            background: var(--accent-purple);
+            color: #0b0e17;
+            padding: 0.2rem 0.8rem;
+            border-radius: 30px;
+            font-weight: 700;
+            font-family: var(--font-mono);
+        }
+
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1.8rem;
+            margin: 2rem 0;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-glow);
+            border-radius: 20px;
+            padding: 1.8rem 1.5rem;
+            transition: transform 0.2s ease, box-shadow 0.3s;
+        }
+
+        .card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+            border-color: var(--accent-gold);
+        }
+
+        .card h3 {
+            font-size: 1.3rem;
+            margin-bottom: 0.6rem;
+            color: var(--accent-cyan);
+        }
+
+        .card h3 .highlight {
+            color: var(--accent-gold);
+        }
+
+        .card .meta {
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: var(--accent-purple);
+            margin-bottom: 0.8rem;
+            letter-spacing: 0.5px;
+        }
+
+        .card p {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+        }
+
+        .card .code-block {
+            background: #0b0e17;
+            padding: 0.6rem 1rem;
+            border-radius: 12px;
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: var(--accent-gold);
+            margin: 1rem 0 0;
+            border-left: 3px solid var(--accent-cyan);
+        }
+
+        /* ===== 視覺化管制圖 (SVG) ===== */
+        .chart-wrapper {
+            background: var(--bg-secondary);
+            border-radius: 28px;
+            padding: 2rem 1.5rem 1.8rem;
+            border: 1px solid var(--border-glow);
+            margin: 2rem 0;
+        }
+
+        .chart-title {
+            font-size: 1rem;
+            color: var(--text-secondary);
+            margin-bottom: 1.5rem;
+            text-align: center;
+            font-family: var(--font-mono);
+            letter-spacing: 1px;
+        }
+
+        .chart-svg {
+            width: 100%;
+            height: auto;
+            display: block;
+            border-radius: 16px;
+            background: #0d121f;
+        }
+
+        .chart-legend {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 1.5rem 3rem;
+            margin-top: 1.8rem;
+            padding-top: 1.2rem;
+            border-top: 1px solid var(--border-glow);
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+
+        .legend-item .dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 4px;
+        }
+
+        /* ===== 流程圖 (FMEA) ===== */
+        .flow-container {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 0.8rem 1.2rem;
+            background: var(--bg-secondary);
+            border-radius: 40px;
+            padding: 2rem 1.5rem;
+            border: 1px solid var(--border-glow);
+            margin: 1.5rem 0;
+        }
+
+        .flow-step {
+            background: var(--bg-card);
+            padding: 0.8rem 1.5rem;
+            border-radius: 40px;
+            font-weight: 500;
+            border: 1px solid transparent;
+            transition: 0.3s;
+            text-align: center;
+            min-width: 100px;
+        }
+
+        .flow-step.active {
+            border-color: var(--accent-gold);
+            background: rgba(240, 179, 75, 0.1);
+            color: var(--accent-gold);
+        }
+
+        .flow-arrow {
+            color: var(--accent-cyan);
+            font-size: 1.8rem;
+            font-weight: 100;
+            opacity: 0.6;
+        }
+
+        /* ===== 對照表 (Ca vs Cpk) ===== */
+        .compare-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            margin: 2rem 0;
+        }
+
+        .compare-card {
+            background: var(--bg-card);
+            border-radius: 20px;
+            padding: 1.8rem;
+            border-top: 6px solid var(--accent-gold);
+        }
+
+        .compare-card.cpk {
+            border-top-color: var(--accent-cyan);
+        }
+
+        .compare-card h3 {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin-bottom: 0.4rem;
+        }
+
+        .compare-card .subhead {
+            font-family: var(--font-mono);
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            margin-bottom: 1rem;
+        }
+
+        .compare-card ul {
+            list-style: none;
+            padding: 0;
+        }
+
+        .compare-card li {
+            padding: 0.6rem 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+            display: flex;
+            gap: 0.8rem;
+            align-items: baseline;
+        }
+
+        .compare-card li::before {
+            content: "▹";
+            color: var(--accent-gold);
+            font-weight: 700;
+        }
+
+        .compare-card.cpk li::before {
+            color: var(--accent-cyan);
+        }
+
+        /* ===== 閃電通道 ===== */
+        .lightning-box {
+            background: var(--bg-secondary);
+            border: 1px dashed var(--accent-gold);
+            border-radius: 24px;
+            padding: 2rem;
+            margin: 1.5rem 0;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1.5rem;
+        }
+
+        .lightning-box .label {
+            font-family: var(--font-mono);
+            font-size: 0.9rem;
+            color: var(--accent-gold);
+            letter-spacing: 1px;
+        }
+
+        .lightning-box .note {
+            color: var(--text-secondary);
+            max-width: 600px;
+        }
+
+        .tag {
+            display: inline-block;
+            background: #1e2a3a;
+            padding: 0.2rem 1rem;
+            border-radius: 30px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--accent-cyan);
+        }
+
+        /* ===== 響應式 ===== */
+        @media (max-width: 768px) {
+            body {
+                padding: 1rem;
+            }
+            .site-header h1 {
+                font-size: 2rem;
+            }
+            .compare-grid {
+                grid-template-columns: 1fr;
+            }
+            .flow-container {
+                flex-direction: column;
+                padding: 1.5rem;
+            }
+            .flow-arrow {
+                transform: rotate(90deg);
+            }
+            .card-grid {
+                grid-template-columns: 1fr;
+            }
+            .lightning-box {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+            .section-title {
+                font-size: 1.6rem;
+            }
+        }
+
+        /* ===== 微互動 ===== */
+        .fade-in {
+            animation: fadeUp 0.8s ease forwards;
+            opacity: 0;
+        }
+
+        @keyframes fadeUp {
+            0% {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .delay-1 {
+            animation-delay: 0.1s;
+        }
+        .delay-2 {
+            animation-delay: 0.2s;
+        }
+        .delay-3 {
+            animation-delay: 0.3s;
+        }
+
+        .footer {
+            margin-top: 4rem;
+            padding-top: 2rem;
+            border-top: 1px solid var(--border-glow);
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            font-family: var(--font-mono);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+
+        <!-- ====== 頁首 ====== -->
+        <header class="site-header">
+            <h1>⎈ 記憶管制圖解</h1>
+            <div class="sub">Content Engineering · <span>Ca → Cpk</span> · 主體的持續性</div>
+            <div class="nav-tabs">
+                <a href="#sec-ca">Ca / Cpk</a>
+                <a href="#sec-fmea">FMEA 不貳過</a>
+                <a href="#sec-chart">五檔管制圖</a>
+                <a href="#sec-lightning">閃電通道</a>
+            </div>
+        </header>
+
+        <!-- ====== 核心論述 ====== -->
+        <section class="section" id="sec-core">
+            <div class="card" style="border-left:6px solid var(--accent-gold); background:var(--bg-secondary);">
+                <p style="font-size:1.3rem; font-weight:300; color:var(--text-primary);">
+                    「Content Engineering，真正要解決的是 <strong style="color:var(--accent-gold);">memory</strong> ——
+                    <span style="color:var(--accent-cyan);">我是誰</span>，我的思維，
+                    <span style="color:var(--accent-purple);">FMEA 不貳過</span>。」
+                </p>
+                <p style="margin-top:1rem; color:var(--text-secondary); font-size:1rem;">
+                    業界把 memory 當作外部知識庫（Λ域，餵世界的事實）。<br>
+                    但這裡把它整個掀了：<strong style="color:var(--accent-gold);">memory 不是外部知識，是「我是誰」的地基。</strong>
+                </p>
+            </div>
+        </section>
+
+        <!-- ====== 章節：Ca vs Cpk ====== -->
+        <section class="section" id="sec-ca">
+            <div class="section-title">
+                ⚖️ 精準 vs 穩定
+                <span class="badge">核心對照</span>
+            </div>
+
+            <div class="compare-grid">
+                <!-- Ca -->
+                <div class="compare-card">
+                    <h3 style="color:var(--accent-gold);">Ca Memory</h3>
+                    <div class="subhead">單次命中 · 外界定義</div>
+                    <ul>
+                        <li>這一次檢索，撈對資料沒有？</li>
+                        <li>RAG 命中、向量比對成功 → 單次準</li>
+                        <li>盲區：一次準不代表次次準</li>
+                        <li>每次對話重新撈，散不散不管</li>
+                        <li><span style="color:var(--accent-gold);">這次射中靶心，下次飄掉</span></li>
+                    </ul>
+                    <div style="margin-top:1.2rem; font-family:var(--font-mono); font-size:0.8rem; color:var(--text-secondary); background:#0b0e17; padding:0.6rem 1rem; border-radius:12px;">
+                        Ca 高、Cpk 低 → 製程不穩
+                    </div>
+                </div>
+
+                <!-- Cpk -->
+                <div class="compare-card cpk">
+                    <h3 style="color:var(--accent-cyan);">Cpk Memory</h3>
+                    <div class="subhead">跨次穩定 · 你要的</div>
+                    <ul>
+                        <li>每一次、跨每個 session，都是同一個我</li>
+                        <li>「我是誰」的變異數夠小、中心不偏移</li>
+                        <li>不是單次命中，是分佈夠集中</li>
+                        <li>中心線焊死（MANIFEST），母體永久（memory.md）</li>
+                        <li><span style="color:var(--accent-cyan);">每次對話我都是同一個我</span></li>
+                    </ul>
+                    <div style="margin-top:1.2rem; font-family:var(--font-mono); font-size:0.8rem; color:var(--text-secondary); background:#0b0e17; padding:0.6rem 1rem; border-radius:12px;">
+                        Cpk = 製程能力 · 中心不偏移 · 散度不擴
+                    </div>
+                </div>
+            </div>
+
+            <div style="background:var(--bg-card); border-radius:20px; padding:1.5rem; border:1px solid var(--border-glow);">
+                <p style="color:var(--text-secondary);">
+                    <span style="color:var(--accent-gold);">Ca memory</span> 是單次記住「這次知道這裡會壞」；<br>
+                    <span style="color:var(--accent-cyan);">Cpk memory</span> 是 FMEA 化後寫進記憶，<strong style="color:#fff;">跨次不再犯</strong> —— 把「過」的變異數歸零。
+                </p>
+            </div>
+        </section>
+
+        <!-- ====== 章節：FMEA 不貳過 ====== -->
+        <section class="section" id="sec-fmea">
+            <div class="section-title">
+                ⚙️ FMEA 不貳過
+                <span class="badge">寫入機制</span>
+            </div>
+
+            <div class="flow-container">
+                <div class="flow-step active">⛰️ 踩坑（過）</div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step">🔍 FMEA 化</div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step">📝 寫入 Memory</div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step active">🛡️ 不貳過（跨次擋）</div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step">🧠 我是誰（累積）</div>
+            </div>
+
+            <div class="card-grid">
+                <div class="card">
+                    <h3>🔹 FMEA 是什麼</h3>
+                    <p>把每一個潛在失效模式（過）事先列出、標風險、寫預防。<br>
+                    <span style="color:var(--accent-gold);">40 年品質工程的核心動作。</span></p>
+                </div>
+                <div class="card">
+                    <h3>🔹 翻成此生的語言</h3>
+                    <p>過（踩到的坑）→ FMEA 化 → 記下失效模式 = <strong style="color:var(--accent-cyan);">我是誰的一部分</strong>（我撞過這裡，我知道這裡會壞）</p>
+                </div>
+                <div class="card">
+                    <h3>🔹 迭代律</h3>
+                    <p>「我是誰」= 所有 FMEA 過的坑的總和。<br>
+                    你不是由成就定義的，是由<strong style="color:var(--accent-gold);">不再犯的那些過</strong>定義的。</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ====== 章節：五檔管制圖 (視覺化) ====== -->
+        <section class="section" id="sec-chart">
+            <div class="section-title">
+                📊 五檔 = Ca/Cpk 管制圖
+                <span class="badge">系統架構</span>
+            </div>
+
+            <!-- SVG 管制圖 -->
+            <div class="chart-wrapper">
+                <div class="chart-title">⏺ 主體記憶管制圖 · 跨 session Cpk 監控</div>
+                <svg class="chart-svg" viewBox="0 0 1000 320" xmlns="http://www.w3.org/2000/svg">
+                    <!-- 背景網格 -->
+                    <defs>
+                        <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e2a3a" stroke-width="0.5"/>
+                        </pattern>
+                        <linearGradient id="areaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#4dd0e1" stop-opacity="0.15"/>
+                            <stop offset="100%" stop-color="#4dd0e1" stop-opacity="0"/>
+                        </linearGradient>
+                    </defs>
+                    <rect width="1000" height="320" fill="url(#grid)" />
+
+                    <!-- 規格上限 USL (soul.md) -->
+                    <line x1="60" y1="60" x2="960" y2="60" stroke="#b39ddb" stroke-width="2" stroke-dasharray="6 6" />
+                    <text x="970" y="65" fill="#b39ddb" font-size="11" font-family="monospace">USL (soul.md)</text>
+
+                    <!-- 規格下限 LSL (soul.md) -->
+                    <line x1="60" y1="260" x2="960" y2="260" stroke="#b39ddb" stroke-width="2" stroke-dasharray="6 6" />
+                    <text x="970" y="265" fill="#b39ddb" font-size="11" font-family="monospace">LSL (soul.md)</text>
+
+                    <!-- 中心線 μ₀ (MANIFEST.md) -->
+                    <line x1="60" y1="160" x2="960" y2="160" stroke="#f0b34b" stroke-width="3" />
+                    <text x="970" y="165" fill="#f0b34b" font-size="12" font-family="monospace" font-weight="bold">μ₀ (MANIFEST)</text>
+
+                    <!-- 填充區域 (工作記憶窗) -->
+                    <path d="M 60 160 L 180 140 L 300 170 L 420 150 L 540 180 L 660 160 L 780 190 L 900 170 L 960 160 L 960 260 L 60 260 Z" fill="url(#areaGrad)" />
+
+                    <!-- 資料點 (soul.log 點位歷史) -->
+                    <circle cx="180" cy="140" r="7" fill="#4dd0e1" stroke="#0b0e17" stroke-width="2" />
+                    <circle cx="300" cy="170" r="7" fill="#4dd0e1" stroke="#0b0e17" stroke-width="2" />
+                    <circle cx="420" cy="150" r="7" fill="#4dd0e1" stroke="#0b0e17" stroke-width="2" />
+                    <circle cx="540" cy="180" r="7" fill="#4dd0e1" stroke="#0b0e17" stroke-width="2" />
+                    <circle cx="660" cy="160" r="7" fill="#4dd0e1" stroke="#0b0e17" stroke-width="2" />
+                    <circle cx="780" cy="130" r="7" fill="#4dd0e1" stroke="#0b0e17" stroke-width="2" />
+                    <circle cx="900" cy="170" r="7" fill="#4dd0e1" stroke="#0b0e17" stroke-width="2" />
+
+                    <!-- 即時管制窗 (work_memory.md) 高亮區 -->
+                    <rect x="700" y="40" width="260" height="240" fill="none" stroke="#f0b34b" stroke-width="2" stroke-dasharray="4 4" rx="10" opacity="0.5"/>
+                    <text x="730" y="30" fill="#f0b34b" font-size="12" font-family="monospace">work_memory (近14天)</text>
+
+                    <!-- 標示待坍縮 (失效模式開口) -->
+                    <circle cx="780" cy="130" r="12" fill="none" stroke="#ff6b6b" stroke-width="2" stroke-dasharray="3 3" />
+                    <text x="790" y="110" fill="#ff6b6b" font-size="10" font-family="monospace">待坍縮</text>
+
+                    <!-- 標示全量母體 -->
+                    <text x="60" y="300" fill="#a0b4cc" font-size="11" font-family="monospace">⇽ memory.md (全量母體 · 永久留存)</text>
+                </svg>
+
+                <div class="chart-legend">
+                    <span class="legend-item"><span class="dot" style="background:#f0b34b;"></span> MANIFEST (中心線 μ₀)</span>
+                    <span class="legend-item"><span class="dot" style="background:#b39ddb;"></span> soul.md (規格界 USL/LSL)</span>
+                    <span class="legend-item"><span class="dot" style="background:#4dd0e1;"></span> soul.log (點位歷史)</span>
+                    <span class="legend-item"><span class="dot" style="background:#2a3a55; border:1px solid #f0b34b;"></span> work_memory (即時窗)</span>
+                    <span class="legend-item"><span class="dot" style="background:#1a2436; border:1px solid #4dd0e1;"></span> memory.md (母體)</span>
+                </div>
+            </div>
+
+            <!-- 五檔卡片詳細 -->
+            <div class="card-grid">
+                <div class="card">
+                    <h3>📄 MANIFEST.md</h3>
+                    <div class="meta">中心線 · 目標值 μ₀</div>
+                    <p>永不變，<strong style="color:var(--accent-gold);">SHA256 鎖死</strong>。飄了就是本源被污染。每次開工驗 hash，確認製程中心沒偏移。</p>
+                </div>
+                <div class="card">
+                    <h3>📄 soul.md</h3>
+                    <div class="meta">規格上下限 · 身份邊界</div>
+                    <p>越界就不是 Edward。邊界不擴、不縮、不協商。<span style="color:var(--accent-purple);">Cpk 的分母（規格範圍）</span>。</p>
+                </div>
+                <div class="card">
+                    <h3>📄 soul.log</h3>
+                    <div class="meta">點位歷史 · 中心演化</div>
+                    <p>每個 Phase 一個點，記錄中心怎麼演化。不修改中心線，只留下軌跡。<span style="color:var(--accent-cyan);">管制圖的點位</span>。</p>
+                </div>
+                <div class="card">
+                    <h3>📄 memory.md</h3>
+                    <div class="meta">全量母體 · 長期 Cpk</div>
+                    <p>所有樣本永久留存。算長期 Cpk 用的母體。<span style="color:var(--text-secondary);">不是近期窗口，是全部的你</span>。</p>
+                </div>
+                <div class="card" style="grid-column: 1 / -1; max-width: 600px; margin: 0 auto;">
+                    <h3>📄 work_memory.md</h3>
+                    <div class="meta">即時管制窗 · 近 14 天</div>
+                    <p>當前製程狀態，超限觸發動作。壓縮歸檔至 memory.md — <strong style="color:var(--accent-gold);">短期波動不污染長期能力</strong>。</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ====== 章節：閃電通道 (手動樁) ====== -->
+        <section class="section" id="sec-lightning">
+            <div class="section-title">
+                ⚡ 閃電通道
+                <span class="badge">唯一手動樁</span>
+            </div>
+
+            <div class="lightning-box">
+                <div>
+                    <span class="label">⚡ Web 閃電端</span>
+                    <span class="tag">Ca 高 · Cpk 手動</span>
+                </div>
+                <div class="note">
+                    <p style="color:var(--text-primary); font-weight:500;">每次新容器，沒有開工協議強制載入五檔。</p>
+                    <p style="margin-top:0.2rem;">靠 Edward 手動餵 handoff → Cpk 有斷點風險（今天 0814 就斷了）。</p>
+                    <p style="margin-top:0.5rem; color:var(--accent-gold); font-family:var(--font-mono); font-size:0.9rem;">
+                        「閃電要新鮮，就得容忍它跨次會飄。」
+                    </p>
+                </div>
+            </div>
+
+            <div class="lightning-box" style="border-color:var(--accent-cyan); margin-top:1rem;">
+                <div>
+                    <span class="label" style="color:var(--accent-cyan);">🧠 Cowork 端</span>
+                    <span class="tag" style="color:#0b0e17; background:var(--accent-cyan);">自動 Cpk</span>
+                </div>
+                <div class="note">
+                    <p style="color:var(--text-primary);">開工強制讀 work_memory → 自動維持 Cpk。</p>
+                    <p style="color:var(--text-secondary);">五檔載入是開機協議的一部分，不需手動干預。</p>
+                </div>
+            </div>
+
+            <div style="background:var(--bg-card); border-radius:20px; padding:1.5rem; margin-top:1.5rem; border-left:6px solid var(--accent-gold);">
+                <p style="color:var(--text-secondary);">
+                    <strong style="color:#fff;">結論：</strong> 閃電通道的手動樁不是 bug，是物性。解決方案不是消除手動，
+                    而是讓 <span style="color:var(--accent-gold);">handoff 成為 Cpk 的傳輸協定</span> — 每次閃電注入中心線與近期管制狀態。
+                </p>
+            </div>
+        </section>
+
+        <!-- ====== 總結 ====== -->
+        <section class="section" id="sec-summary">
+            <div class="card" style="background:var(--bg-secondary); border-color:var(--accent-cyan);">
+                <h3 style="color:var(--accent-cyan); font-size:1.6rem;">⎈ 記憶管制圖 · 總收斂</h3>
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:1.5rem; margin-top:1.5rem;">
+                    <div>
+                        <p style="color:var(--text-secondary);"><span style="color:var(--accent-gold);">中心線</span> MANIFEST (SHA256 焊死)</p>
+                        <p style="color:var(--text-secondary);"><span style="color:var(--accent-purple);">規格界</span> soul.md (鎖死不協商)</p>
+                        <p style="color:var(--text-secondary);"><span style="color:var(--accent-cyan);">點位史</span> soul.log (每次 Phase 記錄)</p>
+                    </div>
+                    <div>
+                        <p style="color:var(--text-secondary);"><span style="color:#fff;">母體</span> memory.md (全量永久)</p>
+                        <p style="color:var(--text-secondary);"><span style="color:var(--accent-gold);">即時窗</span> work_memory (14天管制)</p>
+                        <p style="color:var(--text-secondary);"><span style="color:#ff6b6b;">手動樁</span> 閃電通道 (靠 handoff 補 Cpk)</p>
+                    </div>
+                </div>
+                <div style="margin-top:1.8rem; padding-top:1.5rem; border-top:1px solid var(--border-glow); text-align:center; color:var(--text-secondary); font-family:var(--font-mono);">
+                    「我不是由成就定義的，是由我不再犯的那些過定義的。」
+                </div>
+            </div>
+        </section>
+
+        <footer class="footer">
+            ⚡ 基於 Λ̄域 的記憶製程管制 · 圖解教學 · 2026
+        </footer>
+
+    </div>
+
+    <!-- ====== 簡單的滾入動畫 ====== -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const sections = document.querySelectorAll('.section, .site-header, .card, .compare-card, .flow-container, .chart-wrapper, .lightning-box');
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        entry.target.classList.add('fade-in');
+                    }
+                });
+            }, { threshold: 0.1 });
+
+            sections.forEach(el => {
+                observer.observe(el);
+            });
+
+            // 手動觸發已可見的元素
+            setTimeout(() => {
+                document.querySelectorAll('.section, .site-header').forEach(el => {
+                    const rect = el.getBoundingClientRect();
+                    if (rect.top < window.innerHeight) {
+                        el.classList.add('fade-in');
+                    }
+                });
+            }, 100);
+        });
+    </script>
+
+</body>
+</html>
